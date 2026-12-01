@@ -719,6 +719,13 @@ def factor_density_matrix(
     extracted = partial_trace(t, axes)
     remaining_axes = [i for i in range(t.ndim // 2) if i not in axes]
     remainder = partial_trace(t, remaining_axes)
+    # Both partial traces carry the trace of `t`, so their product would have
+    # trace Tr(t)**2. Dividing one factor by Tr(t) keeps the product equal to `t`
+    # and stops trace errors from compounding on repeated factoring (#5916).
+    extracted_size = np.prod(extracted.shape[: extracted.ndim // 2], dtype=np.int64)
+    trace = np.trace(np.reshape(extracted, (extracted_size, extracted_size)))
+    if trace != 0:
+        remainder /= trace
     if validate:
         t1 = density_matrix_kronecker_product(extracted, remainder)
         product_axes = list(axes) + remaining_axes

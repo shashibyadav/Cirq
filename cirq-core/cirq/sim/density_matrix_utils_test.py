@@ -364,3 +364,38 @@ def test_factor_validation() -> None:
         cirq.linalg.transformations.factor_density_matrix(t, [0])
     with pytest.raises(ValueError, match='factor'):
         cirq.linalg.transformations.factor_density_matrix(t, [1])
+
+
+def test_factor_preserves_trace() -> None:
+    a = np.diag([0.25, 0.75]).astype(np.complex128)
+    b = np.array([[0.5, 0.5], [0.5, 0.5]], dtype=np.complex128)
+    t = 1.5 * cirq.linalg.transformations.density_matrix_kronecker_product(a, b)
+
+    extracted, remainder = cirq.linalg.transformations.factor_density_matrix(t, [0])
+
+    product = cirq.linalg.transformations.density_matrix_kronecker_product(extracted, remainder)
+    np.testing.assert_allclose(product, t)
+
+
+def test_factor_zero_matrix() -> None:
+    t = np.zeros((2, 2, 2, 2), dtype=np.complex128)
+
+    extracted, remainder = cirq.linalg.transformations.factor_density_matrix(t, [0])
+
+    np.testing.assert_array_equal(extracted, np.zeros((2, 2)))
+    np.testing.assert_array_equal(remainder, np.zeros((2, 2)))
+
+
+@pytest.mark.parametrize('dtype', [np.complex64, np.complex128])
+def test_repeated_simulation_keeps_trace(dtype) -> None:
+    # Reusing the final state as the next initial state used to make the trace
+    # drift exponentially, https://github.com/quantumlib/Cirq/issues/5916.
+    q0, q1 = cirq.LineQubit.range(2)
+    circuit = cirq.Circuit(cirq.CNOT(q1, q0), cirq.H(q1), cirq.measure(q1))
+    simulator = cirq.DensityMatrixSimulator(dtype=dtype, seed=1234)
+
+    state = None
+    for _ in range(100):
+        state = simulator.simulate(circuit, initial_state=state).final_density_matrix
+
+    np.testing.assert_allclose(np.trace(state), 1, atol=1e-6)
